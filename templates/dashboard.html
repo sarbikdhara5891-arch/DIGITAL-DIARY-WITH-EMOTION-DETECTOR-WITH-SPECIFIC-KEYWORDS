@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard | Digital Diary</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <style>
+        /* Privacy Shield Blur Effect */
+        .privacy-active .entry-text {
+            filter: blur(6px);
+            transition: filter 0.25s ease;
+            user-select: none;
+        }
+        .privacy-active .entry-card:hover .entry-text {
+            filter: blur(0px);
+        }
+
+        /* Analytics Drawer & Badges */
+        .analytics-drawer {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-lg);
+            padding: 20px 24px;
+            box-shadow: var(--shadow-soft);
+            margin-bottom: 24px;
+            display: none;
+        }
+        .analytics-drawer.show {
+            display: block;
+        }
+        .sentiment-badge {
+            font-size: 0.72rem;
+            font-weight: 600;
+            padding: 3px 9px;
+            border-radius: 20px;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+        .sentiment-Positive {
+            background: rgba(16, 185, 129, 0.15);
+            color: #10b981;
+        }
+        .sentiment-Neutral, .sentiment-Balanced {
+            background: rgba(148, 163, 184, 0.15);
+            color: var(--text-secondary);
+        }
+        .sentiment-Challenging {
+            background: rgba(239, 68, 68, 0.15);
+            color: #ef4444;
+        }
+        .nav-pill-btn {
+            border: 1px solid var(--border);
+            background: var(--surface);
+            color: var(--text-secondary);
+            padding: 5px 12px;
+            border-radius: 20px;
+            font-size: 0.8rem;
+            font-weight: 500;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .nav-pill-btn:hover, .nav-pill-btn.active {
+            border-color: var(--accent);
+            color: var(--accent);
+        }
+    </style>
+</head>
+<body class="dark-mode">
+
+    <!-- Top Navigation Bar -->
+    <nav class="app-navbar sticky-top">
+        <div class="container d-flex justify-content-between align-items-center" style="max-width: 1080px;">
+            <a href="{{ url_for('dashboard') }}" class="brand-mark">
+                <span class="brand-icon"><i class="fa-solid fa-book-bookmark"></i></span>
+                Digital Diary
+            </a>
+
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <button type="button" id="privacyBtn" class="nav-pill-btn" onclick="togglePrivacyShield()">
+                    <i class="fa-solid fa-eye-slash"></i> Privacy Shield
+                </button>
+                <button type="button" id="analyticsBtn" class="nav-pill-btn active" onclick="toggleAnalytics()">
+                    <i class="fa-solid fa-chart-line"></i> Analytics
+                </button>
+                <a href="{{ url_for('export_all_pdf') }}" class="nav-pill-btn">
+                    <i class="fa-solid fa-file-pdf"></i> Export Book
+                </a>
+                <button type="button" id="themeToggleBtn" class="nav-pill-btn" onclick="toggleTheme()" title="Switch Theme">
+                    <i class="fa-solid fa-sun"></i>
+                </button>
+                <a href="{{ url_for('profile') }}" class="nav-pill-btn">
+                    Profile
+                </a>
+                <a href="{{ url_for('logout') }}" class="nav-pill-btn" style="border-color: rgba(239,68,68,0.4); color: #ef4444;">
+                    Logout
+                </a>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Container -->
+    <main class="container py-4" style="max-width: 1080px;">
+
+        <!-- Greeting & Quick Stats Header -->
+        <div class="dashboard-header d-flex justify-content-between align-items-end flex-wrap gap-2">
+            <div>
+                <h1 class="greeting-title mb-1">Good afternoon, {{ session.get('username', 'Writer') }}</h1>
+                <p class="greeting-date mb-0" id="currentDateDisplay"></p>
+            </div>
+            <div class="d-flex gap-3 align-items-center" style="font-size: 0.85rem; color: var(--text-secondary);">
+                <span><i class="fa-solid fa-feather-pointed me-1"></i> <strong>{{ stats.total_words }}</strong> Words Written</span>
+                <span><i class="fa-regular fa-face-smile me-1"></i> Dominant Mood: <strong>{{ stats.dominant_mood }}</strong></span>
+            </div>
+        </div>
+
+        <!-- Behavioral & Emotional Analytics Drawer (Chart.js) -->
+        <section id="analyticsDrawer" class="analytics-drawer show">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h6 class="mb-0 fw-bold" style="font-size: 0.92rem;">
+                    <i class="fa-solid fa-chart-pie text-primary me-2"></i>Behavioral & Emotional Analytics
+                </h6>
+                <span style="font-size: 0.75rem; color: var(--text-muted);">Live Aggregation from SQLite</span>
+            </div>
+            <div class="row align-items-center g-4">
+                <div class="col-md-5">
+                    <div style="height: 190px; display: flex; justify-content: center;">
+                        <canvas id="moodChart"></canvas>
+                    </div>
+                </div>
+                <div class="col-md-7">
+                    <div style="height: 190px;">
+                        <canvas id="categoryChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 6 Micro Stat Summary Cards -->
+        <section class="stat-pill-group">
+            <div class="stat-pill">
+                <span class="label">Total Logs</span>
+                <span class="count">{{ stats.total }}</span>
+            </div>
+            <div class="stat-pill">
+                <span class="label">Favorites</span>
+                <span class="count">{{ stats.favorites }}</span>
+            </div>
+            <div class="stat-pill">
+                <span class="label">Personal</span>
+                <span class="count">{{ stats.personal }}</span>
+            </div>
+            <div class="stat-pill">
+                <span class="label">Study</span>
+                <span class="count">{{ stats.study }}</span>
+            </div>
+            <div class="stat-pill">
+                <span class="label">Work</span>
+                <span class="count">{{ stats.work }}</span>
+            </div>
+            <div class="stat-pill">
+                <span class="label">Health</span>
+                <span class="count">{{ stats.health }}</span>
+            </div>
+        </section>
+
+        <!-- ================= NEW JOURNAL ENTRY COMPOSER ================= -->
+        <section class="editor-card">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="fw-semibold" style="font-size: 0.88rem; color: var(--text-secondary);">New Journal Entry</span>
+                <span id="nlpLiveStatus" class="sentiment-badge sentiment-Neutral">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i> Smart NLP Ready
+                </span>
+            </div>
+
+            <!-- Form pointing directly to save_entry route -->
+            <form id="entryForm" method="POST" action="{{ url_for('save_entry') }}" enctype="multipart/form-data">
+                <textarea 
+                    name="content" 
+                    id="entryContent" 
+                    class="editor-box" 
+                    placeholder="Write or dictate your thoughts... Our smart analyzer will automatically detect your sentiment and suggest a mood."
+                    oninput="analyzeLiveEntry()"
+                    required></textarea>
+
+                <div class="editor-footer-info mb-3">
+                    <span id="liveWordStats">0 words | 0 chars | ~0 min read</span>
+                    <button type="button" id="voiceBtn" class="mic-chip" onclick="toggleVoiceDictation()">
+                        <i class="fa-solid fa-microphone"></i> <span id="voiceBtnText">Voice Dictation</span>
+                    </button>
+                </div>
+
+                <div class="row g-2 align-items-center">
+                    <div class="col-md-3">
+                        <select name="mood" id="moodSelect" class="form-select-sm-custom w-100">
+                            <option value="Calm">😌 Calm</option>
+                            <option value="Happy">😊 Happy</option>
+                            <option value="Excited">🤩 Excited</option>
+                            <option value="Tired">😴 Tired</option>
+                            <option value="Sad">😢 Sad</option>
+                            <option value="Angry">😠 Angry</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <select name="category" id="categorySelect" class="form-select-sm-custom w-100">
+                            <option value="Personal">Personal</option>
+                            <option value="Study">Study</option>
+                            <option value="Work">Work</option>
+                            <option value="Health">Health</option>
+                            <option value="Ideas">Ideas</option>
+                            <option value="Travel">Travel</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <input type="file" name="image" class="form-input-sm-custom w-100" accept="image/*">
+                    </div>
+                    <div class="col-md-2">
+                        <!-- SAVE ENTRY BUTTON WITH EXPLICIT ONCLICK FUNCTION -->
+                        <button type="submit" id="saveEntryBtn" onclick="saveEntry(event)" class="btn btn-primary w-100 fw-semibold" style="padding: 7px 14px; font-size: 0.85rem; border-radius: 8px;">
+                            Save Entry
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </section>
+
+        <!-- ================= FILTER PILLS & LIVE SEARCH ================= -->
+        <section class="filter-tabs-row">
+            <div class="tab-pill-list" id="filterPills">
+                <button type="button" class="tab-pill active" onclick="filterByCategory('All', this)">All</button>
+                <button type="button" class="tab-pill" onclick="filterByCategory('Favorites', this)">★ Favorites</button>
+                <button type="button" class="tab-pill" onclick="filterByCategory('Study', this)">Study</button>
+                <button type="button" class="tab-pill" onclick="filterByCategory('Personal', this)">Personal</button>
+                <button type="button" class="tab-pill" onclick="filterByCategory('Work', this)">Work</button>
+                <button type="button" class="tab-pill" onclick="filterByCategory('Health', this)">Health</button>
+                <button type="button" class="tab-pill" onclick="filterByCategory('Travel', this)">Travel</button>
+            </div>
+
+            <div class="search-field-wrapper">
+                <i class="fa-solid fa-magnifying-glass" style="font-size: 0.78rem; color: var(--text-muted);"></i>
+                <input type="text" id="searchInput" placeholder="Search entries..." onkeyup="searchEntries()">
+            </div>
+        </section>
+
+        <!-- ================= JOURNAL TIMELINE FEED ================= -->
+        <section class="row g-3" id="entriesContainer">
+            {% for entry in entries %}
+            <div class="col-md-6 entry-item" 
+                 data-category="{{ entry.category }}" 
+                 data-favorite="{{ 'true' if entry.favorite else 'false' }}">
+                <div class="entry-card">
+                    <div>
+                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-1">
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="category-tag">{{ entry.category }}</span>
+                                <span class="category-tag">{{ entry.mood }}</span>
+                                <span class="sentiment-badge sentiment-{{ entry.sentiment.label }}">
+                                    {{ entry.sentiment.label }} ({{ entry.sentiment.score }}%)
+                                </span>
+                            </div>
+                            <span class="entry-date">{{ entry.date }}</span>
+                        </div>
+
+                        <p class="entry-text">{{ entry.content }}</p>
+
+                        {% if entry.image %}
+                        <img src="{{ url_for('static', filename='uploads/' ~ entry.image) }}" alt="Entry Attachment" class="entry-image-frame">
+                        {% endif %}
+                    </div>
+
+                    <div class="entry-card-footer">
+                        <span style="font-size: 0.75rem; color: var(--text-muted);">
+                            {{ entry.content.split()|length }} words
+                        </span>
+                        <div class="d-flex align-items-center gap-1">
+                            <a href="{{ url_for('favorite', id=entry.id) }}" class="card-icon-btn {{ 'is-favorite' if entry.favorite else '' }}" title="Toggle Favorite">
+                                <i class="{{ 'fa-solid' if entry.favorite else 'fa-regular' }} fa-star"></i>
+                            </a>
+                            <a href="{{ url_for('download_pdf', id=entry.id) }}" class="card-icon-btn" title="Export Single PDF">
+                                <i class="fa-solid fa-file-arrow-down"></i>
+                            </a>
+                            <a href="{{ url_for('edit', id=entry.id) }}" class="card-icon-btn" title="Edit Entry">
+                                <i class="fa-regular fa-pen-to-square"></i>
+                            </a>
+                            <a href="{{ url_for('delete', id=entry.id) }}" class="card-icon-btn btn-delete" title="Delete Entry" onclick="return confirm('Delete this journal reflection permanently?');">
+                                <i class="fa-regular fa-trash-can"></i>
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {% else %}
+            <div class="col-12 text-center py-5">
+                <p class="text-muted mb-0">No journal reflections penned yet. Write your first reflection above!</p>
+            </div>
+            {% endfor %}
+        </section>
+
+    </main>
+
+    <!-- Chart.js CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <!-- ================= CLIENT-SIDE JAVASCRIPT ENGINE ================= -->
+    <script>
+        // Display current formatted date in header
+        const now = new Date();
+        document.getElementById('currentDateDisplay').innerText = now.toLocaleDateString('en-GB', {
+            weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
+        });
+
+        // 1. SAVE ENTRY BUTTON CLICK FUNCTION (Explicitly shown for Ma'am)
+        function saveEntry(event) {
+            const contentBox = document.getElementById('entryContent');
+            const textValue = contentBox.value.trim();
+
+            if (!textValue) {
+                event.preventDefault();
+                alert('Please write or dictate your journal reflection before clicking Save Entry!');
+                contentBox.focus();
+                return false;
+            }
+
+            const saveBtn = document.getElementById('saveEntryBtn');
+            saveBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i> Saving...';
+            return true;
+        }
+
+        // 2. SMART CLIENT-SIDE NLP SENTIMENT & AUTO-MOOD ENGINE
+        const moodLexicon = {
+            Happy: ['happy', 'good', 'great', 'joy', 'smile', 'enjoyed', 'wonderful', 'fun', 'blessed', 'pleasant'],
+            Excited: ['excited', 'completed', 'achieved', 'success', 'win', 'passed', 'awesome', 'proud', 'trip', 'party'],
+            Calm: ['calm', 'peaceful', 'relaxed', 'meditation', 'quiet', 'tea', 'music', 'morning', 'steady', 'clean'],
+            Tired: ['tired', 'exhausted', 'sleepy', 'long', 'drained', 'fatigue', 'late', 'rest', 'bed', 'busy'],
+            Sad: ['sad', 'upset', 'lonely', 'down', 'cry', 'missed', 'hurt', 'hard', 'depressed', 'lost'],
+            Angry: ['angry', 'frustrated', 'annoyed', 'mad', 'hate', 'furious', 'argued', 'worst', 'irritated']
+        };
+
+        function analyzeLiveEntry() {
+            const text = document.getElementById('entryContent').value;
+            const words = text.trim() ? text.trim().split(/\s+/) : [];
+            const wordCount = words.length;
+            const charCount = text.length;
+            const readTime = Math.ceil(wordCount / 200);
+
+            document.getElementById('liveWordStats').innerText =
+                `${wordCount} words | ${charCount} chars | ~${readTime} min read`;
+
+            if (wordCount === 0) {
+                const badge = document.getElementById('nlpLiveStatus');
+                badge.className = 'sentiment-badge sentiment-Neutral';
+                badge.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles"></i> Smart NLP Ready';
+                return;
+            }
+
+            let bestMood = null;
+            let highestHits = 0;
+            const lowerWords = words.map(w => w.toLowerCase().replace(/[^a-z]/g, ''));
+
+            for (const [mood, keywords] of Object.entries(moodLexicon)) {
+                const hits = lowerWords.filter(w => keywords.includes(w)).length;
+                if (hits > highestHits) {
+                    highestHits = hits;
+                    bestMood = mood;
+                }
+            }
+
+            const badge = document.getElementById('nlpLiveStatus');
+            if (bestMood) {
+                document.getElementById('moodSelect').value = bestMood;
+                const isPositive = ['Happy', 'Excited', 'Calm'].includes(bestMood);
+                badge.className = `sentiment-badge ${isPositive ? 'sentiment-Positive' : 'sentiment-Challenging'}`;
+                badge.innerHTML = `<i class="fa-solid fa-wand-magic-sparkles"></i> Auto-Detected Mood: ${bestMood}`;
+            } else {
+                badge.className = 'sentiment-badge sentiment-Neutral';
+                badge.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles"></i> Sentiment: Neutral';
+            }
+        }
+
+        // 3. WEB SPEECH API (VOICE DICTATION)
+        let recognition = null;
+        let isRecording = false;
+
+        if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            recognition = new SpeechRecognition();
+            recognition.continuous = true;
+            recognition.interimResults = false;
+            recognition.lang = 'en-IN';
+
+            recognition.onresult = function(event) {
+                const transcript = event.results[event.results.length - 1][0].transcript;
+                const textarea = document.getElementById('entryContent');
+                textarea.value = (textarea.value + ' ' + transcript).trim();
+                analyzeLiveEntry();
+            };
+
+            recognition.onend = function() {
+                isRecording = false;
+                document.getElementById('voiceBtn').classList.remove('listening');
+                document.getElementById('voiceBtnText').innerText = 'Voice Dictation';
+            };
+        }
+
+        function toggleVoiceDictation() {
+            if (!recognition) {
+                alert('Speech Recognition is supported in Google Chrome and Microsoft Edge.');
+                return;
+            }
+            if (isRecording) {
+                recognition.stop();
+            } else {
+                recognition.start();
+                isRecording = true;
+                document.getElementById('voiceBtn').classList.add('listening');
+                document.getElementById('voiceBtnText').innerText = 'Listening...';
+            }
+        }
+
+        // 4. PRIVACY SHIELD BLUR TOGGLE
+        function togglePrivacyShield() {
+            document.body.classList.toggle('privacy-active');
+            document.getElementById('privacyBtn').classList.toggle('active');
+        }
+
+        // 5. ANALYTICS DRAWER TOGGLE & CHART.JS INITIALIZATION
+        function toggleAnalytics() {
+            document.getElementById('analyticsDrawer').classList.toggle('show');
+            document.getElementById('analyticsBtn').classList.toggle('active');
+        }
+
+        const moodCounts = {{ stats.mood_counts | tojson }};
+        const catCounts = {{ stats.cat_counts | tojson }};
+
+        new Chart(document.getElementById('moodChart'), {
+            type: 'doughnut',
+            data: {
+                labels: ['Calm', 'Happy', 'Excited', 'Tired', 'Sad', 'Angry'],
+                datasets: [{
+                    data: moodCounts,
+                    backgroundColor: ['#3b82f6', '#10b981', '#f59e0b', '#94a3b8', '#6366f1', '#ef4444'],
+                    borderWidth: 0
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { position: 'right', labels: { color: '#94a3b8', boxWidth: 12 } }
+                }
+            }
+        });
+
+        new Chart(document.getElementById('categoryChart'), {
+            type: 'bar',
+            data: {
+                labels: ['Personal', 'Study', 'Work', 'Health', 'Ideas', 'Travel'],
+                datasets: [{
+                    label: 'Entries',
+                    data: catCounts,
+                    backgroundColor: '#3b82f6',
+                    borderRadius: 6
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: {
+                    y: { beginAtZero: true, ticks: { stepSize: 1, color: '#94a3b8' }, grid: { color: 'rgba(148,163,184,0.1)' } },
+                    x: { ticks: { color: '#94a3b8' }, grid: { display: false } }
+                }
+            }
+        });
+
+        // 6. REAL-TIME CATEGORY FILTER & KEYWORD SEARCH
+        let activeCategory = 'All';
+
+        function filterByCategory(category, btnElement) {
+            activeCategory = category;
+            document.querySelectorAll('#filterPills .tab-pill').forEach(btn => btn.classList.remove('active'));
+            btnElement.classList.add('active');
+            applyFilters();
+        }
+
+        function searchEntries() {
+            applyFilters();
+        }
+
+        function applyFilters() {
+            const query = document.getElementById('searchInput').value.toLowerCase();
+            const cards = document.querySelectorAll('.entry-item');
+
+            cards.forEach(card => {
+                const text = card.innerText.toLowerCase();
+                const cat = card.getAttribute('data-category');
+                const isFav = card.getAttribute('data-favorite') === 'true';
+
+                const matchesSearch = text.includes(query);
+                let matchesCat = true;
+
+                if (activeCategory === 'Favorites') {
+                    matchesCat = isFav;
+                } else if (activeCategory !== 'All') {
+                    matchesCat = (cat === activeCategory);
+                }
+
+                card.style.display = (matchesSearch && matchesCat) ? 'block' : 'none';
+            });
+        }
+
+        // 7. DARK / LIGHT THEME TOGGLE
+        function toggleTheme() {
+            document.body.classList.toggle('dark-mode');
+            const icon = document.querySelector('#themeToggleBtn i');
+            if (document.body.classList.contains('dark-mode')) {
+                icon.className = 'fa-solid fa-sun';
+            } else {
+                icon.className = 'fa-solid fa-moon';
+            }
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Create Account - Digital Diary</title>
+    <!-- Bootstrap 5 CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Custom Style -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body class="light-mode">
+
+    <!-- Top Navigation Bar -->
+    <nav class="navbar navbar-expand-lg app-navbar sticky-top">
+        <div class="container">
+           <a class="navbar-brand fw-bold d-flex align-items-center gap-2" href="{{ url_for('login') }}">
+                <span class="brand-icon"><i class="fa-solid fa-book-bookmark"></i></span>
+                <span>Digital Diary</span>
+            </a>
+            <div class="d-flex align-items-center gap-2">
+                <button class="btn btn-sm btn-outline-secondary rounded-circle" onclick="toggleTheme()" id="themeBtn" title="Switch theme" style="width: 36px; height: 36px;">
+                    <i class="fa-solid fa-moon"></i>
+                </button>
+                <a href="{{ url_for('login') }}" class="btn btn-sm btn-outline-primary fw-medium px-3">Sign In</a>
+                <a href="{{ url_for('register') }}" class="btn btn-sm btn-primary fw-medium px-3">Register</a>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Registration Card -->
+    <main class="container my-5">
+        <div class="row justify-content-center py-4">
+            <div class="col-11 col-sm-8 col-md-5 col-lg-4">
+                <div class="modern-card p-4">
+                    <div class="text-center mb-4">
+                        <span class="brand-icon mb-2" style="width: 48px; height: 48px; font-size: 1.3rem; margin: 0 auto; display: inline-flex;">
+                            <i class="fa-solid fa-user-plus"></i>
+                        </span>
+                        <h5 class="fw-bold mt-2">Create Account</h5>
+                        <p class="small text-secondary">Start keeping your private reflections</p>
+                    </div>
+
+                    {% if error %}
+                        <div class="alert alert-danger py-2 small">{{ error }}</div>
+                    {% endif %}
+
+                    <form method="POST" action="{{ url_for('register') }}">
+                        <div class="mb-3">
+                            <label class="form-label small text-secondary fw-semibold">Username</label>
+                            <input type="text" name="username" class="form-control form-control-custom" placeholder="Choose a username" required autofocus>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label small text-secondary fw-semibold">Email Address</label>
+                            <input type="email" name="email" class="form-control form-control-custom" placeholder="name@example.com" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label small text-secondary fw-semibold">Password</label>
+                            <input type="password" name="password" class="form-control form-control-custom" placeholder="Create a strong password" required>
+                        </div>
+                        <button type="submit" class="btn btn-primary w-100 py-2 fw-medium mt-2">
+                            Register
+                        </button>
+                    </form>
+
+                    <div class="text-center mt-4 pt-3 border-top">
+                        <p class="small text-secondary mb-0">
+                            Already registered? <a href="{{ url_for('login') }}" class="text-primary text-decoration-none fw-semibold">Sign in here</a>
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Theme Script -->
+    <script>
+        function toggleTheme() {
+            const body = document.body;
+            const btn = document.getElementById('themeBtn');
+            if (body.classList.contains('light-mode')) {
+                body.classList.replace('light-mode', 'dark-mode');
+                btn.innerHTML = '<i class="fa-solid fa-sun"></i>';
+                localStorage.setItem('theme', 'dark-mode');
+            } else {
+                body.classList.replace('dark-mode', 'light-mode');
+                btn.innerHTML = '<i class="fa-solid fa-moon"></i>';
+                localStorage.setItem('theme', 'light-mode');
+            }
+        }
+        (function() {
+            if (localStorage.getItem('theme') === 'dark-mode') {
+                document.body.classList.replace('light-mode', 'dark-mode');
+                const btn = document.getElementById('themeBtn');
+                if (btn) btn.innerHTML = '<i class="fa-solid fa-sun"></i>';
+            }
+        })();
+    </script>
+</body>
+</html>
